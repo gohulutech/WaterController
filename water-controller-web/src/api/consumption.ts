@@ -12,8 +12,8 @@ export interface ConsumptionResponse {
 }
 
 export interface ConsumptionParams {
-  range: string; // e.g. "24h", "7d", "30d"
-  interval: string; // e.g. "1h", "1d"
+  range: string;
+  interval: string;
   deviceId?: string;
   offsetMinutes?: number;
 }
