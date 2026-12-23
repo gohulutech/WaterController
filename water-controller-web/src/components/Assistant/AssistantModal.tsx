@@ -1,0 +1,254 @@
+import { useState } from "react";
+import {
+  AssistantModalPrimitive,
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  MessagePrimitive,
+  ThreadPrimitive,
+  useExternalStoreRuntime,
+} from "@assistant-ui/react";
+
+type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+};
+
+const AGENT_URL: string = import.meta.env.VITE_AGENT_URL ?? "http://100.79.125.71:8000";
+const THREAD_KEY = "agent_thread_id";
+
+function getThreadId(): string {
+  let id = sessionStorage.getItem(THREAD_KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    sessionStorage.setItem(THREAD_KEY, id);
+  }
+  return id;
+}
+
+function newThread(): void {
+  sessionStorage.removeItem(THREAD_KEY);
+}
+
+export default function AssistantModal() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isRunning, setIsRunning] = useState(false);
+
+  const runtime = useExternalStoreRuntime({
+    messages,
+    isRunning,
+    convertMessage: (m: ChatMessage) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+    }),
+    onNew: async (message) => {
+      const text = message.content
+        .map((part) => (part.type === "text" ? part.text : ""))
+        .join("\n")
+        .trim();
+
+      if (!text) return;
+
+      setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "user", content: text }]);
+      setIsRunning(true);
+
+      try {
+        const res = await fetch(`${AGENT_URL}/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, thread_id: getThreadId() }),
+        });
+
+        if (!res.ok) {
+          throw new Error(`Agent error: ${res.status} ${await res.text()}`);
+        }
+
+        const data = (await res.json()) as { reply: string };
+        setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: data.reply }]);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: `⚠️ ${msg}` }]);
+      } finally {
+        setIsRunning(false);
+      }
+    },
+  });
+
+  const handleNewChat = () => {
+    setMessages([]);
+    newThread();
+  };
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <AssistantModalPrimitive.Root>
+        <AssistantModalPrimitive.Anchor style={styles.anchor}>
+          <AssistantModalPrimitive.Trigger asChild>
+            <button type="button" aria-label="Open assistant" style={styles.trigger}>
+              💧
+            </button>
+          </AssistantModalPrimitive.Trigger>
+        </AssistantModalPrimitive.Anchor>
+
+        <AssistantModalPrimitive.Content side="top" align="end" sideOffset={12} style={styles.panel}>
+          <div style={styles.header}>
+            <span style={styles.title}>Water assistant</span>
+            <button type="button" onClick={handleNewChat} style={styles.newChat}>
+              New chat
+            </button>
+          </div>
+
+          <ThreadPrimitive.Root style={styles.thread}>
+            <ThreadPrimitive.Viewport style={styles.viewport}>
+              <ThreadPrimitive.Messages>
+                {({ message }) => (
+                  <MessagePrimitive.Root
+                    style={{
+                      ...styles.bubble,
+                      ...(message.role === "user" ? styles.userBubble : styles.assistantBubble),
+                    }}
+                  >
+                    <MessagePrimitive.Content />
+                  </MessagePrimitive.Root>
+                )}
+              </ThreadPrimitive.Messages>
+              {isRunning && <div style={styles.thinking}>Thinking…</div>}
+            </ThreadPrimitive.Viewport>
+
+            <ComposerPrimitive.Root style={styles.composer}>
+              <ComposerPrimitive.Input
+                placeholder="Ask about your water consumption…"
+                style={styles.input}
+              />
+              <ComposerPrimitive.Send style={styles.send}>Send</ComposerPrimitive.Send>
+            </ComposerPrimitive.Root>
+          </ThreadPrimitive.Root>
+        </AssistantModalPrimitive.Content>
+      </AssistantModalPrimitive.Root>
+    </AssistantRuntimeProvider>
+  );
+}
+
+const styles: Record<string, React.CSSProperties> = {
+  anchor: {
+    position: "fixed",
+    right: 24,
+    bottom: 24,
+    zIndex: 50,
+  },
+  trigger: {
+    width: 48,
+    height: 48,
+    borderRadius: "999px",
+    border: "1px solid #d1d5db",
+    background: "#fff",
+    boxShadow: "0 4px 12px rgba(31, 41, 55, 0.15)",
+    fontSize: 20,
+    cursor: "pointer",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  panel: {
+    width: 380,
+    height: 540,
+    maxHeight: "80vh",
+    maxWidth: "calc(100vw - 32px)",
+    display: "flex",
+    flexDirection: "column",
+    background: "#fff",
+    border: "1px solid #e5e7eb",
+    borderRadius: 12,
+    boxShadow: "0 12px 32px rgba(31, 41, 55, 0.18)",
+    overflow: "hidden",
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    color: "#1f2937",
+    zIndex: 50,
+  },
+  header: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "12px 16px",
+    borderBottom: "1px solid #e5e7eb",
+    background: "#f9fafb",
+  },
+  title: {
+    fontSize: 15,
+    fontWeight: 700,
+  },
+  newChat: {
+    padding: "4px 10px",
+    borderRadius: 6,
+    border: "1px solid #d1d5db",
+    background: "#fff",
+    fontSize: 12,
+    color: "#374151",
+    cursor: "pointer",
+  },
+  thread: {
+    display: "flex",
+    flexDirection: "column",
+    flex: 1,
+    minHeight: 0,
+  },
+  viewport: {
+    flex: 1,
+    overflowY: "auto",
+    padding: 16,
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  },
+  bubble: {
+    maxWidth: "85%",
+    padding: "8px 12px",
+    borderRadius: 10,
+    fontSize: 14,
+    lineHeight: 1.45,
+    whiteSpace: "pre-wrap",
+  },
+  userBubble: {
+    alignSelf: "flex-end",
+    background: "#3b82f6",
+    color: "#fff",
+  },
+  assistantBubble: {
+    alignSelf: "flex-start",
+    background: "#f3f4f6",
+    color: "#1f2937",
+  },
+  thinking: {
+    alignSelf: "flex-start",
+    fontSize: 13,
+    color: "#6b7280",
+    padding: "8px 12px",
+  },
+  composer: {
+    display: "flex",
+    gap: 8,
+    padding: 12,
+    borderTop: "1px solid #e5e7eb",
+  },
+  input: {
+    flex: 1,
+    padding: "8px 10px",
+    borderRadius: 6,
+    border: "1px solid #d1d5db",
+    fontSize: 14,
+    fontFamily: "inherit",
+    resize: "none",
+    outline: "none",
+  },
+  send: {
+    padding: "8px 14px",
+    borderRadius: 6,
+    border: "none",
+    background: "#3b82f6",
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+};
