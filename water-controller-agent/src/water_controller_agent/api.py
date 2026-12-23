@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from water_controller_agent.agent import initialize_agent
+from water_controller_agent.guard import REFUSAL, is_in_scope
 from water_controller_agent.main import ask
 
 app = FastAPI(title="Water Controller Agent")
@@ -30,4 +31,6 @@ class ChatResponse(BaseModel):
 @app.post("/chat", response_model=ChatResponse)
 def chat(req: ChatRequest) -> ChatResponse:
     config = {"configurable": {"thread_id": req.thread_id}}
+    if not is_in_scope(agent, config, req.message):
+        return ChatResponse(reply=REFUSAL)
     return ChatResponse(reply=ask(agent, req.message, config))
