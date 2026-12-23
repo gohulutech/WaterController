@@ -20,4 +20,16 @@ describe("AssistantModal", () => {
 
     expect(await screen.findByPlaceholderText("Ask about your water consumption…")).toBeInTheDocument();
   });
+
+  it("works without crypto.randomUUID (non-secure contexts)", () => {
+    const original = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
+    Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+    try {
+      sessionStorage.clear();
+      render(<AssistantModal />);
+      expect(screen.getByLabelText("Open assistant")).toBeInTheDocument();
+    } finally {
+      if (original) Object.defineProperty(crypto, "randomUUID", original);
+    }
+  });
 });
