@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AssistantModalPrimitive,
   AssistantRuntimeProvider,
@@ -14,6 +14,12 @@ type ChatMessage = {
   content: string;
 };
 
+type ThreadSummary = {
+  id: string;
+  title: string;
+  updated_at?: string | null;
+};
+
 const AGENT_URL: string = import.meta.env.VITE_AGENT_URL ?? "http://100.79.125.71:8000";
 const THREAD_KEY = "agent_thread_id";
 
@@ -26,18 +32,28 @@ function getThreadId(): string {
   return id;
 }
 
-function newThread(): void {
-  sessionStorage.removeItem(THREAD_KEY);
+function rememberThread(id: string): void {
+  sessionStorage.setItem(THREAD_KEY, id);
 }
 
 export default function AssistantModal() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isRunning, setIsRunning] = useState(false);
+  const [threadId, setThreadId] = useState<string>(getThreadId);
+  const [threads, setThreads] = useState<ThreadSummary[]>([]);
+  const [showThreads, setShowThreads] = useState(false);
 
-  // Rehydrate the conversation from the server on mount (survives page reloads).
+  const loadThreads = useCallback(() => {
+    fetch(`${AGENT_URL}/threads`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list: ThreadSummary[]) => setThreads(list))
+      .catch(() => {});
+  }, []);
+
+  // Rehydrate the conversation whenever the active thread changes (and on mount).
   useEffect(() => {
-    const threadId = getThreadId();
     let cancelled = false;
+    setMessages([]);
 
     fetch(`${AGENT_URL}/threads/${threadId}/messages`)
       .then((res) => (res.ok ? res.json() : []))
@@ -49,7 +65,11 @@ export default function AssistantModal() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [threadId]);
+
+  useEffect(() => {
+    loadThreads();
+  }, [loadThreads]);
 
   const runtime = useExternalStoreRuntime({
     messages,
@@ -74,7 +94,7 @@ export default function AssistantModal() {
         const res = await fetch(`${AGENT_URL}/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: text, thread_id: getThreadId() }),
+          body: JSON.stringify({ message: text, thread_id: threadId }),
         });
 
         if (!res.ok) {
@@ -88,13 +108,23 @@ export default function AssistantModal() {
         setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: `⚠️ ${msg}` }]);
       } finally {
         setIsRunning(false);
+        loadThreads();
       }
     },
   });
 
   const handleNewChat = () => {
+    const id = crypto.randomUUID();
+    rememberThread(id);
+    setThreadId(id);
     setMessages([]);
-    newThread();
+    setShowThreads(false);
+  };
+
+  const handleSelectThread = (id: string) => {
+    rememberThread(id);
+    setThreadId(id);
+    setShowThreads(false);
   };
 
   return (
@@ -111,36 +141,60 @@ export default function AssistantModal() {
         <AssistantModalPrimitive.Content side="top" align="end" sideOffset={12} style={styles.panel}>
           <div style={styles.header}>
             <span style={styles.title}>Water assistant</span>
-            <button type="button" onClick={handleNewChat} style={styles.newChat}>
-              New chat
-            </button>
+            <div style={styles.headerActions}>
+              <button type="button" onClick={() => setShowThreads((v) => !v)} style={styles.headerButton}>
+                History
+              </button>
+              <button type="button" onClick={handleNewChat} style={styles.headerButton}>
+                New chat
+              </button>
+            </div>
           </div>
 
-          <ThreadPrimitive.Root style={styles.thread}>
-            <ThreadPrimitive.Viewport style={styles.viewport}>
-              <ThreadPrimitive.Messages>
-                {({ message }) => (
-                  <MessagePrimitive.Root
-                    style={{
-                      ...styles.bubble,
-                      ...(message.role === "user" ? styles.userBubble : styles.assistantBubble),
-                    }}
-                  >
-                    <MessagePrimitive.Content />
-                  </MessagePrimitive.Root>
-                )}
-              </ThreadPrimitive.Messages>
-              {isRunning && <div style={styles.thinking}>Thinking…</div>}
-            </ThreadPrimitive.Viewport>
+          {showThreads ? (
+            <div style={styles.threadList}>
+              {threads.length === 0 && <div style={styles.emptyList}>No conversations yet.</div>}
+              {threads.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleSelectThread(t.id)}
+                  style={{
+                    ...styles.threadItem,
+                    ...(t.id === threadId ? styles.threadItemActive : {}),
+                  }}
+                >
+                  <span style={styles.threadItemTitle}>{t.title}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <ThreadPrimitive.Root style={styles.thread}>
+              <ThreadPrimitive.Viewport style={styles.viewport}>
+                <ThreadPrimitive.Messages>
+                  {({ message }) => (
+                    <MessagePrimitive.Root
+                      style={{
+                        ...styles.bubble,
+                        ...(message.role === "user" ? styles.userBubble : styles.assistantBubble),
+                      }}
+                    >
+                      <MessagePrimitive.Content />
+                    </MessagePrimitive.Root>
+                  )}
+                </ThreadPrimitive.Messages>
+                {isRunning && <div style={styles.thinking}>Thinking…</div>}
+              </ThreadPrimitive.Viewport>
 
-            <ComposerPrimitive.Root style={styles.composer}>
-              <ComposerPrimitive.Input
-                placeholder="Ask about your water consumption…"
-                style={styles.input}
-              />
-              <ComposerPrimitive.Send style={styles.send}>Send</ComposerPrimitive.Send>
-            </ComposerPrimitive.Root>
-          </ThreadPrimitive.Root>
+              <ComposerPrimitive.Root style={styles.composer}>
+                <ComposerPrimitive.Input
+                  placeholder="Ask about your water consumption…"
+                  style={styles.input}
+                />
+                <ComposerPrimitive.Send style={styles.send}>Send</ComposerPrimitive.Send>
+              </ComposerPrimitive.Root>
+            </ThreadPrimitive.Root>
+          )}
         </AssistantModalPrimitive.Content>
       </AssistantModalPrimitive.Root>
     </AssistantRuntimeProvider>
@@ -191,11 +245,15 @@ const styles: Record<string, React.CSSProperties> = {
     borderBottom: "1px solid #e5e7eb",
     background: "#f9fafb",
   },
+  headerActions: {
+    display: "flex",
+    gap: 6,
+  },
   title: {
     fontSize: 15,
     fontWeight: 700,
   },
-  newChat: {
+  headerButton: {
     padding: "4px 10px",
     borderRadius: 6,
     border: "1px solid #d1d5db",
@@ -203,6 +261,40 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     color: "#374151",
     cursor: "pointer",
+  },
+  threadList: {
+    flex: 1,
+    overflowY: "auto",
+    padding: 12,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+  },
+  emptyList: {
+    fontSize: 13,
+    color: "#6b7280",
+    padding: "8px 4px",
+  },
+  threadItem: {
+    textAlign: "left",
+    padding: "8px 10px",
+    borderRadius: 8,
+    border: "1px solid #e5e7eb",
+    background: "#fff",
+    cursor: "pointer",
+    color: "#1f2937",
+    fontSize: 13,
+    overflow: "hidden",
+  },
+  threadItemActive: {
+    borderColor: "#3b82f6",
+    background: "#eff6ff",
+  },
+  threadItemTitle: {
+    display: "block",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
   thread: {
     display: "flex",

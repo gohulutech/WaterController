@@ -1,6 +1,29 @@
 from pydantic import BaseModel, Field
 from typing import Optional
 
+
+# --- HTTP API models (api.py) ---
+class ChatRequest(BaseModel):
+    message: str
+    thread_id: str = "default"
+
+
+class ChatResponse(BaseModel):
+    reply: str
+
+
+class HistoryMessage(BaseModel):
+    id: str
+    role: str
+    content: str
+
+
+class ThreadSummary(BaseModel):
+    id: str
+    title: str
+    updated_at: str | None = None
+
+
 class ConsumptionInput(BaseModel):
     range: str = Field(
         ...,

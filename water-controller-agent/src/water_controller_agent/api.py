@@ -4,11 +4,16 @@ import uuid
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.messages import AIMessage, HumanMessage
-from pydantic import BaseModel
 
 from water_controller_agent.agent import initialize_agent
 from water_controller_agent.guard import REFUSAL, is_in_scope
 from water_controller_agent.main import ask
+from water_controller_agent.models import (
+    ChatRequest,
+    ChatResponse,
+    HistoryMessage,
+    ThreadSummary,
+)
 
 app = FastAPI(title="Water Controller Agent")
 
@@ -20,21 +25,6 @@ app.add_middleware(
 )
 
 agent = initialize_agent()  # one agent instance, stateless; sessions live in the checkpointer
-
-
-class ChatRequest(BaseModel):
-    message: str
-    thread_id: str = "default"
-
-
-class ChatResponse(BaseModel):
-    reply: str
-
-
-class HistoryMessage(BaseModel):
-    id: str
-    role: str
-    content: str
 
 
 def _message_text(message) -> str:
@@ -69,6 +59,37 @@ def thread_messages(thread_id: str) -> list[HistoryMessage]:
         if not text.strip():
             continue  # e.g. assistant tool-call turn with no text
         out.append(HistoryMessage(id=str(uuid.uuid4()), role=role, content=text))
+    return out
+
+
+@app.get("/threads", response_model=list[ThreadSummary])
+def list_threads(limit: int = 50) -> list[ThreadSummary]:
+    """Most recent threads stored by the checkpointer, with a title from the first user message."""
+    checkpointer = agent.checkpointer
+    if checkpointer is None:
+        return []
+
+    threads: dict[str, str | None] = {}
+    for item in checkpointer.list(None):
+        thread_id = item.config.get("configurable", {}).get("thread_id")
+        if not thread_id or thread_id in threads:
+            continue
+        threads[thread_id] = item.checkpoint.get("ts")
+        if len(threads) >= limit:
+            break
+
+    out: list[ThreadSummary] = []
+    for thread_id, ts in threads.items():
+        config = {"configurable": {"thread_id": thread_id}}
+        try:
+            messages = (agent.get_state(config).values or {}).get("messages", [])
+        except Exception:
+            messages = []
+        title = next(
+            (t for m in messages if isinstance(m, HumanMessage) and (t := _message_text(m).strip())),
+            "Untitled",
+        )
+        out.append(ThreadSummary(id=thread_id, title=title[:80], updated_at=ts))
     return out
 
 
