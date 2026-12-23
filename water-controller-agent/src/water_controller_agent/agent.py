@@ -23,6 +23,12 @@ Scope rules — follow strictly:
   suggest a valid range/interval (e.g. range must be >= interval, like '7d' with '1d').
 - When the user gives no device, query all devices (omit deviceId).
 - Pass offsetMinutes based on the user's timezone if they mention it; otherwise default to 0.
+  offsetMinutes only applies to relative 'range' queries; explicit fromDate/toDate are absolute instants.
+- For rolling windows ("last 7 days", "last 24 hours") use 'range' (e.g. '7d').
+- For specific calendar periods ("first week of November", "Nov 1-7") use fromDate/toDate
+  (ISO dates, UTC unless a timezone is given). toDate is EXCLUSIVE: for Nov 1-7 inclusive
+  pass fromDate='2026-11-01', toDate='2026-11-08'. Use the current year when the user
+  names only a month. Never combine 'range' with fromDate/toDate.'
 - Keep answers concise and factual; include units (liters) and the time range/interval used.
 """
 

@@ -1,31 +1,48 @@
-import os
+from typing import Optional
+
 import httpx
 from langchain_core.tools import tool
-from typing import Optional
+
 from water_controller_agent.config import get_consumption_endpoint
 from water_controller_agent.models import ConsumptionInput
 
 
 @tool("get_consumption", args_schema=ConsumptionInput)
 def get_consumption(
-    range: str,
     interval: str,
+    range: Optional[str] = None,
+    fromDate: Optional[str] = None,
+    toDate: Optional[str] = None,
     deviceId: Optional[str] = None,
     offsetMinutes: Optional[int] = None,
 ) -> str:
-    """Fetches energy or resource consumption data over a specified time range and interval."""
+    """Fetches water consumption data over a time range, either relative (range) or between two dates (fromDate/toDate)."""
 
     url = get_consumption_endpoint()
 
+    uses_dates = fromDate is not None or toDate is not None
+
+    if uses_dates and range:
+        return "Validation Error: use either 'range' or 'fromDate'/'toDate', not both."
+    if uses_dates and not fromDate:
+        return "Validation Error: 'fromDate' is required when using an explicit date range."
+
     # Build query parameters, omitting None values so C# defaults apply cleanly
-    params = {
-        "range": range,
-        "interval": interval,
-    }
+    params: dict[str, str | int] = {"interval": interval}
+
+    if uses_dates:
+        params["from"] = fromDate  # type: ignore[assignment]
+        if toDate is not None:
+            params["to"] = toDate
+    else:
+        if not range:
+            return "Validation Error: provide either 'range' (e.g. '7d') or 'fromDate'/'toDate'."
+        params["range"] = range
+        if offsetMinutes is not None:
+            params["offsetMinutes"] = offsetMinutes
+
     if deviceId:
         params["deviceId"] = deviceId
-    if offsetMinutes is not None:
-        params["offsetMinutes"] = offsetMinutes
 
     try:
         # Use verify=False only if testing locally with self-signed ASP.NET dev certificates

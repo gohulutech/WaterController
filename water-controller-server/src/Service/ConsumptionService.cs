@@ -24,6 +24,36 @@ public sealed class ConsumptionService(WaterControllerDbContext db) : IConsumpti
             rangeStart += 86400 - secondsSinceLocalMidnight;
         }
 
+        return await BuildConsumption(rangeStart, rangeEnd, intervalSeconds, deviceId);
+    }
+
+    public async Task<ConsumptionOutputDto> GetConsumptionByDateRange(
+        long startUnix,
+        long endUnix,
+        long intervalSeconds,
+        string? deviceId = null
+    )
+    {
+        if (endUnix <= startUnix)
+        {
+            throw new ArgumentException("End must be after start.", nameof(endUnix));
+        }
+
+        if (intervalSeconds <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(intervalSeconds));
+        }
+
+        return await BuildConsumption(startUnix, endUnix, intervalSeconds, deviceId);
+    }
+
+    private async Task<ConsumptionOutputDto> BuildConsumption(
+        long rangeStart,
+        long rangeEnd,
+        long intervalSeconds,
+        string? deviceId
+    )
+    {
         var bucketCount = (int)Math.Ceiling((rangeEnd - rangeStart) / (double)intervalSeconds);
 
         var measurements = await db
