@@ -78,3 +78,31 @@ Thumbs.db
 .idea/
 **/.omo
 **/.cache/clangd/
+
+# ============================================================
+# Python (energy-assistant)
+# ============================================================
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+# Keep 'env/' out of this repo's root — it collides with any .env-adjacent tooling;
+# the Node section above already ignores .env, .env.local, .env.*.local
+.python-version
+
+# Packaging
+*.egg-info/
+.eggs/
+wheels/
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Python env files (complement the Node section, which only covers .env-ish at root)
+**/*.env
+!**/.env.example
