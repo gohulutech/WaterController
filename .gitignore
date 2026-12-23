@@ -108,3 +108,4 @@ wheels/
 !**/.env.example
 # Agent conversation checkpoints
 *.sqlite
+*.sqlite-*

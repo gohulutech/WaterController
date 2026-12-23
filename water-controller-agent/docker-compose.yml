@@ -1,0 +1,23 @@
+# Water controller agent stack.
+# Usage on the server (env file must exist at .env):
+#   docker compose up -d --build
+services:
+  agent:
+    build: .
+    image: water-controller-agent:latest
+    container_name: water-controller-agent
+    env_file: .env
+    environment:
+      # Override so the SQLite checkpointer lives on the named volume.
+      CHECKPOINTER_PATH: /data/checkpoints.sqlite
+      # Inside the container the API is reachable on the host network.
+      CONSUMPTION_API_ENDPOINT: http://localhost:5000/api/consumption
+    volumes:
+      - agent-data:/data
+    # host networking so the container can reach the .NET API on localhost
+    # and is reachable on the tailnet IP without port publishing.
+    network_mode: host
+    restart: unless-stopped
+
+volumes:
+  agent-data:

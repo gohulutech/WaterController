@@ -1,0 +1,22 @@
+name: Deploy Agent
+
+on:
+  workflow_dispatch:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+    paths:
+      - "water-controller-agent/**"
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, ARM64]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure environment
+        run: cp /opt/water-controller-agent/.env water-controller-agent/.env
+
+      - name: Build and restart
+        run: docker compose -f water-controller-agent/docker-compose.yml up -d --build
