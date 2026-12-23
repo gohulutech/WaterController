@@ -106,3 +106,5 @@ wheels/
 # Python env files (complement the Node section, which only covers .env-ish at root)
 **/*.env
 !**/.env.example
+# Agent conversation checkpoints
+*.sqlite

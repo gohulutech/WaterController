@@ -1,9 +1,12 @@
 """Deterministic scope gate: only water-consumption questions reach the agent."""
+import logging
 import re
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_deepseek import ChatDeepSeek
 from langchain_core.messages import AIMessage, BaseMessage
+
+logger = logging.getLogger("water_controller_agent.guard")
 
 REFUSAL = (
     "I can only help with water consumption questions for the water-controller system, "
@@ -62,9 +65,19 @@ def _history_texts(agent, config, limit: int = 4) -> list[str]:
 def is_in_scope(agent, config: dict, message: str) -> bool:
     """True only when the message is a water-consumption question."""
     if _ON_TOPIC.search(message):
+        logger.info("scope=allow keyword message=%r", message[:120])
         return True
 
     history = _history_texts(agent, config)
     if not history:
+        logger.info("scope=deny no-keyword no-history message=%r", message[:120])
         return False  # no keywords and no prior conversation -> nothing to follow up on
-    return _classify(message, history)
+
+    allowed = _classify(message, history)
+    logger.info(
+        "scope=%s classified history=%d message=%r",
+        "allow" if allowed else "deny",
+        len(history),
+        message[:120],
+    )
+    return allowed

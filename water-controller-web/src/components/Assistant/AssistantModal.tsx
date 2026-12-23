@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AssistantModalPrimitive,
   AssistantRuntimeProvider,
@@ -33,6 +33,23 @@ function newThread(): void {
 export default function AssistantModal() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isRunning, setIsRunning] = useState(false);
+
+  // Rehydrate the conversation from the server on mount (survives page reloads).
+  useEffect(() => {
+    const threadId = getThreadId();
+    let cancelled = false;
+
+    fetch(`${AGENT_URL}/threads/${threadId}/messages`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((history: ChatMessage[]) => {
+        if (!cancelled) setMessages(history);
+      })
+      .catch(() => {}); // agent unreachable -> start with an empty chat
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const runtime = useExternalStoreRuntime({
     messages,

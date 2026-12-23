@@ -1,6 +1,10 @@
+import sqlite3
+
 from langchain_deepseek import ChatDeepSeek
 from langchain.agents import create_agent
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
+
+from water_controller_agent.config import get_checkpointer_path
 from water_controller_agent.tools import get_consumption
 
 SYSTEM_PROMPT = """You are the Water Consumption Assistant for the water-controller system.
@@ -23,6 +27,15 @@ Scope rules — follow strictly:
 """
 
 
+def _make_checkpointer() -> SqliteSaver:
+    """Persistent checkpointer so threads survive API restarts."""
+    path = get_checkpointer_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # check_same_thread=False: FastAPI runs sync endpoints in a thread pool
+    conn = sqlite3.connect(path, check_same_thread=False)
+    return SqliteSaver(conn)
+
+
 def initialize_agent():
     llm = ChatDeepSeek(model="deepseek-chat", temperature=0)
 
@@ -30,6 +43,6 @@ def initialize_agent():
         model=llm,
         tools=[get_consumption],
         system_prompt=SYSTEM_PROMPT,
-        checkpointer=InMemorySaver(),
+        checkpointer=_make_checkpointer(),
     )
     return agent
