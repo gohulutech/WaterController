@@ -23,7 +23,7 @@ export default function SummaryCards({ buckets, range, interval }: SummaryCardsP
 
   const activeDays = buckets.filter((b) => b.liters > 0).length;
   const isHourly = interval === "1h";
-  const rangeLabel = t(`header.range.${range}`);
+  const rangeLabel = t(`header.filter.${range}-${interval}`);
 
   return (
     <div style={styles.cardGrid}>

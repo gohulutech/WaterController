@@ -20,7 +20,7 @@ type ThreadSummary = {
   updated_at?: string | null;
 };
 
-const AGENT_URL: string = import.meta.env.VITE_AGENT_URL ?? "http://100.79.125.71:8000";
+const AGENT_URL: string = import.meta.env.VITE_AGENT_URL;
 const THREAD_KEY = "agent_thread_id";
 
 // crypto.randomUUID is only exposed in secure contexts (https/localhost);
@@ -63,7 +63,7 @@ export default function AssistantModal() {
     fetch(`${AGENT_URL}/threads`)
       .then((res) => (res.ok ? res.json() : []))
       .then((list: ThreadSummary[]) => setThreads(list))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Rehydrate the conversation whenever the active thread changes (and on mount).
@@ -76,7 +76,7 @@ export default function AssistantModal() {
       .then((history: ChatMessage[]) => {
         if (!cancelled) setMessages(history);
       })
-      .catch(() => {}); // agent unreachable -> start with an empty chat
+      .catch(() => { }); // agent unreachable -> start with an empty chat
 
     return () => {
       cancelled = true;
