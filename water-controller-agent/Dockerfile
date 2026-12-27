@@ -31,5 +31,5 @@ ENV PATH="/app/.venv/bin:$PATH"
 RUN mkdir -p /data
 ENV CHECKPOINTER_PATH=/data/checkpoints.sqlite
 
-EXPOSE 8000
-CMD ["uvicorn", "water_controller_agent.api:app", "--host", "0.0.0.0", "--port", "8000"]
+EXPOSE 5001
+CMD ["uvicorn", "water_controller_agent.api:app", "--host", "0.0.0.0", "--port", "5001"]
