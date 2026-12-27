@@ -1,0 +1,10 @@
+## README
+
+This is the readme file for the Water Controller project
+
+This project started as a way to control water in a land since there is acarcity of it I wanted first to measure it and then to use a valve to automatically close it if necessary.
+
+The project uses an esp32, with a .net backend and a react frontend.
+
+Additionaly there is a agent written in python which basically consumes the information from the .net server to answer questions about the water consumption.
+
